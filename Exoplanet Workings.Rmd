@@ -1,0 +1,280 @@
+---
+title: "Are we getting closer to discovering a second Earth? Exoplanet Workings"
+author: "Euan Gethin"
+date: "2026-12-03"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(ggplot2) 
+library(tidyverse)
+library(dplyr)
+library(forcats)
+
+
+data_dir <- path.expand("~/Uni2026/MTHM502/Coursework/data/")
+exo <- read.csv(file.path(data_dir, "nasa_exo.csv"))
+
+planet_names = exo[1]
+
+```
+
+## TODO LIST
+[ ] Update Date in Introduction from November 2026, to December 2026, and get the number of discovered exoplanets by then
+
+[ ] Multiple Imputation
+
+[ ] Analysis Hypothesis testing
+
+## AI Decleration
+
+## Introduction
+An exoplanet, also known as an extrasolar planet, is a planet outside our Solar System. The first exoplanet was discovered in 1992. As of November 2026, there are 6,464 confirmed exoplanets in 4,849 planetary systems, with 1,074 systems having more than one planet.
+
+(Write about the increasing technology since the 1990s, and state a reason for the case for investigating whether we are closer to finding a new Earth)
+(1 - Technological methods for discovery and their improvements with time, serving as basis for the thesis of our question)
+
+(2a - Question for myself, do exoplanets include like rocky weird jupiter like planets? what isn't included? for example would pluto be an exoplanet)
+
+(2 - Explaining what constitues an Earth similarity)
+
+(3 - Maybe talk about different star types)
+
+
+## Objectives
+(1. NASA Exoplanet Dataset, brief explanation of how it will be used in the Analysis, maybe some background on the dataset)
+
+(2. Talk about the actual question/thesis: "Are we getting closer to discovering a second Earth? " , aka Are Earth similarity increasing with time or discovery methods (maybe rewrite this as I am sure there are better statistical investigations can do))
+
+(2. Statistical Methods for Analysis)
+
+(3. Multiple Imputation, but maybe don't go into detail, can explain in another part ? (i.e. data or analysis))
+
+## Data
+(1. NASA Exoplanets Dataset - Probably a table with subset of interesting columns)
+
+(2. Explaining how each column will be useful in the investigation)
+
+Note that certain columns are used to calculate the Earth similarity index, therefore investigating correlation of ESI against these variables is redundant (redundant or similar word? tautological?)
+
+(3. Possibly a graphic, similar to the one in that lecture)
+
+(4(?) Unsure if should go here or in Analysis, but Multiple Imputation methods for Missing Data)
+
+
+# Working With Data
+Important Columns:
+\newline
+discovery_year	Primary explanatory variable
+discovery_method	Secondary explanatory variable
+earth_similarity_index	Overall similarity
+insolation_earth	Environmental similarity
+equilibrium_temp_k	Thermal similarity
+radius_earth	Physical similarity
+eccentricity	Orbital similarity
+in_conservative_habitable_zone	Potential habitability
+
+## 1 - Data Illustration and Exploratory data analysis (EDA))
+Idea for Plots
+A plot of Earth Similarity plots against 
+
+```{r SimilarityProgression, echo=FALSE}
+ggplot(exo, aes(x = discovery_year, y = earth_similarity_index, color = factor(discovery_method))) +
+  geom_point(size = 3) +
+  labs(
+    x = "Discovery Year",
+    y = "Earth Similarity Index",
+    color = "Discovery Method"
+  ) +
+  theme_minimal()
+```
+
+```{r DiscoveryMethodSummary, echo=FALSE}
+table(exo$discovery_method)
+```
+
+Plot of Discovery Year vs Earth Similarity Index, categorised by Discovery Method
+```{r ProgressionFacet_1_withOther, echo=FALSE}
+# Group Less Common Discovery Methods as 'Other' for Visual Clarity 
+# Sort data by most ESI values
+# WARNING: Does not account for missing ESI
+ exo <- exo %>%
+  mutate(discovery_group = fct_lump_n(
+    factor(discovery_method),
+    n = 4,
+    other_level = "Other"
+  ))
+
+#exo <- exo %>%
+#  mutate(discovery_group = fct_lump_min(
+#    factor(discovery_method),
+#    min=300
+#  ))
+
+ggplot(exo, aes(x = discovery_year,
+               y = earth_similarity_index,
+               color = discovery_group)) +
+  geom_point(size = 1.5, alpha = 0.3) +
+  labs(
+    x = "Discovery Year",
+    y = "Earth Similarity Index",
+    color = "Discovery Method"
+  ) +
+  facet_wrap(~ discovery_group, ncol = 3) +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+The below plot is the same as the previous plot but since Microlensing only had 2 corresponding ESI values, the data here is instead sorted so that we are looking at the groups with the most non-missing ESI values.
+```{r ProgressionFacet_1b_withOther, echo=FALSE}
+
+# Group discovery methods by number of non-missing ESI values
+exo <- exo %>%
+  mutate(
+    method_grouped = fct_lump_n(
+      factor(discovery_method),
+      n = 4,
+      w = as.numeric(!is.na(earth_similarity_index)),
+      other_level = "Other"
+    )
+  )
+
+# Faceted scatterplot
+ggplot(exo, aes(
+  x = discovery_year,
+  y = earth_similarity_index,
+  color = method_grouped
+)) +
+  geom_point(size = 1.5, alpha = 0.3, na.rm = TRUE) +
+  labs(
+    x = "Discovery Year",
+    y = "Earth Similarity Index",
+    color = "Discovery Method"
+  ) +
+  facet_wrap(~ method_grouped, ncol = 3) +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+No 'Other' Grouping
+```{r ProgressionFacet_2_NoOther, echo=FALSE}
+ggplot(exo, aes(x = discovery_year, y = earth_similarity_index, color = factor(discovery_method))) +
+  geom_point(size = 3) +
+  labs(
+    x = "Discovery Year",
+    y = "Earth Similarity Index",
+    color = "Discovery Method"
+  ) +
+  facet_wrap(~ discovery_method, ncol = 3) +
+  theme_minimal()
+```
+  
+For Microlensing, there are 292 records, but only 2 of those records have ESI values. This is because Gravitational microlensing detects planets via a gravitational distortion of light from a distant background star. It is a temporary measurement and it is difficult to ascertain physical planetary characteristics from it, from which ESI is calculated.
+  
+# Median ESI and IQR Ribbon
+
+```{r DiscoveryMethod_BoxPlot_ESI_Missings, echo=FALSE}
+# WARNING: This does not account for most non-missing ESI
+exo <- exo %>%
+  mutate(
+    method_grouped = fct_lump_n(
+      factor(discovery_method),
+      n = 4,
+      other_level = "Other"
+    )
+  )
+
+
+ggplot(exo, aes(
+  x = method_grouped,
+  y = earth_similarity_index,
+  fill = method_grouped
+)) +
+  geom_boxplot(na.rm = TRUE) +
+  labs(
+    title = "Earth Similarity by Discovery Method",
+    x = "Discovery Method",
+    y = "Earth Similarity Index"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "none",
+    axis.text.x = element_text(angle = 30, hjust = 1)
+  )
+```
+  
+```{r DiscoveryMethod_BoxPlot_ESI_NoNA, echo=FALSE}
+exo <- exo %>%
+  mutate(
+    method_grouped = fct_lump_n(
+      factor(discovery_method),
+      n = 4,
+      w = as.numeric(!is.na(earth_similarity_index)),
+      other_level = "Other"
+    )
+  )
+
+ggplot(exo, aes(
+  x = method_grouped,
+  y = earth_similarity_index,
+  fill = method_grouped
+)) +
+  geom_boxplot(na.rm = TRUE) +
+  labs(
+    title = "Earth Similarity by Discovery Method",
+    x = "Discovery Method",
+    y = "Earth Similarity Index"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "none",
+    axis.text.x = element_text(angle = 30, hjust = 1)
+  )
+```
+ 
+# Number of Discoveries Per Year
+```{r DiscoveryMethod_BoxPlot_ESI_NoNA, echo=FALSE}
+ggplot(exo, aes(
+  x = discovery_year,
+  fill = method_grouped
+)) +
+  geom_bar() +
+  labs(
+    title = "Number of Exoplanet Discoveries per Year",
+    x = "Discovery Year",
+    y = "Number of Discoveries",
+    fill = "Discovery Method"
+  ) +
+  theme_minimal()
+```
+
+
+
+## Results
+# NOTE: NEED HYPOTHESIS TESTING
+
+
+
+## Limitations
+
+\newpage
+## R Markdown
+
+This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
+
+When you click the **Knit** button a document will be generated that includes both content as well as the output of any embedded R code chunks within the document. You can embed an R code chunk like this:
+
+```{r cars}
+summary(cars)
+```
+
+## Including Plots
+
+You can also embed plots, for example:
+
+```{r pressure, echo=FALSE}
+plot(pressure)
+```
+
+Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.
